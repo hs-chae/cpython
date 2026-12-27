@@ -629,6 +629,7 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
        it will always be very close to one.
     */
     div = (vx - *mod) / wx;
+
     if (*mod) {
         /* ensure the remainder has the same sign as the denominator */
         if ((wx < 0) != (*mod < 0)) {
@@ -641,6 +642,10 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
            fmod returns different results across platforms; ensure
            it has the same sign as the denominator. */
         *mod = copysign(0.0, wx);
+    }
+    /* Recover subtraction rounding after normalizing the remainder sign. */
+    if (isfinite(div) && fabs(div) >= 0x1p50) {
+        div += (fma(-div, wx, vx) - *mod) / wx;
     }
     /* snap quotient to nearest integral value */
     if (div) {

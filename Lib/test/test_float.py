@@ -58,6 +58,32 @@ class FloatLike:
 
 
 class GeneralFloatCases(unittest.TestCase):
+    def test_divmod_representable_large_quotient(self):
+        from fractions import Fraction
+        for sign_a in (1, -1):
+            for sign_b in (1, -1):
+                for divisor in (1.5, 0.75):
+                    a = float(sign_a * (2**52 + 1))
+                    b = sign_b * divisor
+                    with self.subTest(a=a, b=b):
+                        exact_q, exact_r = divmod(Fraction(a), Fraction(b))
+                        self.assertEqual(Fraction(float(exact_q)), exact_q)
+                        self.assertEqual(Fraction(float(exact_r)), exact_r)
+                        self.assertEqual(divmod(a, b), (float(exact_q), float(exact_r)))
+                        self.assertEqual(a // b, float(exact_q))
+                        self.assertEqual(a % b, float(exact_r))
+
+    def test_divmod_large_quotient_after_remainder_sign_adjustment(self):
+        from fractions import Fraction
+        for sign in (1, -1):
+            a = sign * -float(2**55 + 16)
+            b = sign * 2.5
+            q, r = divmod(Fraction(a), Fraction(b))
+            self.assertEqual(Fraction(float(q)), q)
+            self.assertEqual(divmod(a, b), (float(q), float(r)))
+            self.assertEqual(a // b, float(q))
+            self.assertEqual(a % b, float(r))
+
 
     def test_float(self):
         self.assertEqual(float(3.14), 3.14)
