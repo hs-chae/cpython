@@ -58,6 +58,48 @@ class FloatLike:
 
 
 class GeneralFloatCases(unittest.TestCase):
+    def test_divmod_zero_quotient_short_path(self):
+        from fractions import Fraction
+
+        for exponent in (-1022, -500, 0, 500, 1023):
+            divisor = math.ldexp(1.0, exponent)
+            for value in (0.0, -0.0, math.ulp(0.0), divisor / 4.0):
+                for xsign in (-1.0, 1.0):
+                    for ysign in (-1.0, 1.0):
+                        x, y = xsign * value, ysign * divisor
+                        exact_q = Fraction(x) // Fraction(y)
+                        exact_r = Fraction(x) - exact_q * Fraction(y)
+                        q, r = divmod(x, y)
+                        self.assertEqual(q, float(exact_q))
+                        self.assertEqual(r, float(exact_r))
+                        self.assertEqual(q, x // y)
+                        self.assertEqual(r, x % y)
+                        if q == 0.0:
+                            self.assertEqual(math.copysign(1.0, q),
+                                             math.copysign(1.0, x / y))
+                        if r == 0.0:
+                            self.assertEqual(math.copysign(1.0, r), ysign)
+
+    def test_divmod_ordinary_integer_snap(self):
+        from fractions import Fraction
+
+        quotients = (0, 1, -1, 2, -2, 31, -31, 2**20, -2**20,
+                     2**49, -2**49, 2**51 - 1, -2**51 + 1)
+        for q in quotients:
+            for magnitude in (0.75, 1.5, 2.5,
+                              math.nextafter(1.0, 0.0),
+                              math.nextafter(1.0, math.inf)):
+                for sign in (-1, 1):
+                    b = sign * magnitude
+                    boundary = float(q * Fraction(b))
+                    for a in (math.nextafter(boundary, -math.inf),
+                              boundary, math.nextafter(boundary, math.inf)):
+                        with self.subTest(a=a, b=b):
+                            expected_q, expected_r = divmod(Fraction(a), Fraction(b))
+                            self.assertEqual(divmod(a, b),
+                                             (float(expected_q), float(expected_r)))
+                            self.assertEqual(a // b, float(expected_q))
+
     def test_divmod_computed_quotient_guard_boundary(self):
         from fractions import Fraction
 

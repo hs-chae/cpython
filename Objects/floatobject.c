@@ -626,6 +626,7 @@ _float_div_mod_large(double vx, double wx, double div, double mod)
     }
     return div;
 }
+
 /* Below 2**51 the sign-adjusted quotient snaps to the exact integer. */
 Py_ALWAYS_INLINE static inline void
 _float_div_mod(double vx, double wx, double *floordiv, double *mod)
@@ -652,6 +653,17 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
            fmod returns different results across platforms; ensure
            it has the same sign as the denominator. */
         *mod = copysign(0.0, wx);
+    }
+    if (!div) {
+        *floordiv = copysign(0.0, vx / wx);
+        return;
+    }
+    if (fabs(div) < 0x1p51) {
+        /* Round in the unit-spaced binade; the subtraction is exact. */
+        double shift = copysign(0x1p52, div);
+        double rounded = div + shift;
+        *floordiv = rounded - shift;
+        return;
     }
     if (fabs(div) >= 0x1p51 && *mod != 0.0) {
         div = _float_div_mod_large(vx, wx, div, *mod);
