@@ -706,7 +706,7 @@ _float_has_fast_fma(void)
 
 /* The fast guard guarantees a finite quotient with magnitude below 2**53.
    Removing fractional significand bits avoids FP-to-integer exceptions. */
-static inline double
+FLOAT_FMA_TARGET Py_ALWAYS_INLINE static inline double
 _float_divmod_trunc(double d)
 {
 #if defined(DOUBLE_IS_LITTLE_ENDIAN_IEEE754) || defined(DOUBLE_IS_BIG_ENDIAN_IEEE754)
