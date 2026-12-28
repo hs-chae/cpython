@@ -681,6 +681,29 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
     }
 }
 
+/* Generic binaries select the FMA implementation only when the compiler's
+   run-time CPU/OS capability check permits those instructions. */
+#if (defined(__GNUC__) || defined(__clang__)) && \
+    (defined(__i386__) || defined(__x86_64__))
+#  define FLOAT_FMA_TARGET __attribute__((target("fma")))
+static inline int
+_float_has_fast_fma(void)
+{
+    return __builtin_cpu_supports("fma") && __builtin_cpu_supports("avx");
+}
+#else
+#  define FLOAT_FMA_TARGET
+static inline int
+_float_has_fast_fma(void)
+{
+#  if defined(FP_FAST_FMA) && FP_FAST_FMA
+    return 1;
+#  else
+    return 0;
+#  endif
+}
+#endif
+
 /* The fast guard guarantees a finite quotient with magnitude below 2**53.
    Removing fractional significand bits avoids FP-to-integer exceptions. */
 static inline double
@@ -705,7 +728,7 @@ _float_divmod_trunc(double d)
 
 /* Division first avoids fmod on the ordinary paths. The caller has
    rejected a zero divisor; large or non-finite quotients use the helper. */
-static inline void
+FLOAT_FMA_TARGET static void
 _float_divmod_fast(double x, double y, double *quot, double *rem)
 {
     /* For a negative quotient of magnitude below one the old helper
@@ -742,7 +765,7 @@ _float_divmod_fast(double x, double y, double *quot, double *rem)
     *rem = r;
 }
 
-static inline double
+FLOAT_FMA_TARGET static double
 _float_floor_div(double x, double y)
 {
     /* For a negative quotient of magnitude below one the old helper
@@ -785,7 +808,12 @@ float_divmod(PyObject *v, PyObject *w)
         PyErr_SetString(PyExc_ZeroDivisionError, "division by zero");
         return NULL;
     }
-    _float_divmod_fast(vx, wx, &floordiv, &mod);
+    if (_float_has_fast_fma()) {
+        _float_divmod_fast(vx, wx, &floordiv, &mod);
+    }
+    else {
+        _float_div_mod(vx, wx, &floordiv, &mod);
+    }
     return Py_BuildValue("(dd)", floordiv, mod);
 }
 
@@ -799,7 +827,14 @@ float_floor_div(PyObject *v, PyObject *w)
         PyErr_SetString(PyExc_ZeroDivisionError, "division by zero");
         return NULL;
     }
-    double floordiv = _float_floor_div(vx, wx);
+    double floordiv;
+    if (_float_has_fast_fma()) {
+        floordiv = _float_floor_div(vx, wx);
+    }
+    else {
+        double mod;
+        _float_div_mod(vx, wx, &floordiv, &mod);
+    }
     return PyFloat_FromDouble(floordiv);
 }
 
