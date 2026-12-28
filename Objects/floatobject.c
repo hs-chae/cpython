@@ -681,6 +681,99 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
     }
 }
 
+/* The fast guard guarantees a finite quotient with magnitude below 2**53.
+   Removing fractional significand bits avoids FP-to-integer exceptions. */
+static inline double
+_float_divmod_trunc(double d)
+{
+#if defined(DOUBLE_IS_LITTLE_ENDIAN_IEEE754) || defined(DOUBLE_IS_BIG_ENDIAN_IEEE754)
+    if (fabs(d) < 1.0) {
+        return copysign(0.0, d);
+    }
+    uint64_t bits;
+    memcpy(&bits, &d, sizeof bits);
+    int e = (int)((bits >> 52) & 0x7ff) - 1023;
+    bits &= ~((UINT64_C(1) << (52 - e)) - 1);
+    memcpy(&d, &bits, sizeof d);
+    return d;
+#else
+    double n;
+    (void)modf(d, &n);
+    return n;
+#endif
+}
+
+/* Division first avoids fmod on the ordinary paths. The caller has
+   rejected a zero divisor; large or non-finite quotients use the helper. */
+static inline void
+_float_divmod_fast(double x, double y, double *quot, double *rem)
+{
+    /* For a negative quotient of magnitude below one the old helper
+       adjusts the remainder before division. Avoid introducing underflow. */
+    if (fabs(x) < fabs(y)) {
+        if (x != 0.0 && ((x < 0.0) != (y < 0.0))) {
+            *quot = -1.0;
+            *rem = x + y;
+        }
+        else {
+            *quot = copysign(0.0, x / y);
+            *rem = x == 0.0 ? copysign(0.0, y) : x;
+        }
+        return;
+    }
+    double d = x / y;
+    double n, r;
+    if (fabs(d) < 0x1p53) {
+        n = _float_divmod_trunc(d);
+        r = fma(-n, y, x);
+    }
+    else {
+        _float_div_mod(x, y, quot, rem);
+        return;
+    }
+    if (r == 0.0) {
+        r = copysign(0.0, y);
+    }
+    else if ((r < 0.0) != (y < 0.0)) {
+        n -= 1.0;
+        r += y;
+    }
+    *quot = n;
+    *rem = r;
+}
+
+static inline double
+_float_floor_div(double x, double y)
+{
+    /* For a negative quotient of magnitude below one the old helper
+       adjusts the remainder before division. Avoid introducing underflow. */
+    if (fabs(x) < fabs(y)) {
+        if (x != 0.0 && ((x < 0.0) != (y < 0.0))) {
+            return -1.0;
+        }
+        return copysign(0.0, x / y);
+    }
+    double d = x / y;
+    /* All integers through 2**53 are exact. A nonintegral rounded
+       quotient lies between the same adjacent integers as x/y. */
+    if (fabs(d) < 0x1p53) {
+        if (d == 0.0) {
+            return x != 0.0 && ((x < 0.0) != (y < 0.0)) ? -1.0 : d;
+        }
+        double n = _float_divmod_trunc(d);
+        if (d != n) {
+            return d < n ? n - 1.0 : n;
+        }
+        /* Division may have rounded to an integer (1.0/0.1, for
+           example). The exact fused residual decides which side. */
+        double r = fma(-n, y, x);
+        return n - (double)(r != 0.0 && ((r < 0.0) != (y < 0.0)));
+    }
+    double q, r;
+    _float_div_mod(x, y, &q, &r);
+    return q;
+}
+
 static PyObject *
 float_divmod(PyObject *v, PyObject *w)
 {
@@ -692,7 +785,7 @@ float_divmod(PyObject *v, PyObject *w)
         PyErr_SetString(PyExc_ZeroDivisionError, "division by zero");
         return NULL;
     }
-    _float_div_mod(vx, wx, &floordiv, &mod);
+    _float_divmod_fast(vx, wx, &floordiv, &mod);
     return Py_BuildValue("(dd)", floordiv, mod);
 }
 
@@ -700,14 +793,13 @@ static PyObject *
 float_floor_div(PyObject *v, PyObject *w)
 {
     double vx, wx;
-    double mod, floordiv;
     CONVERT_TO_DOUBLE(v, vx);
     CONVERT_TO_DOUBLE(w, wx);
     if (wx == 0.0) {
         PyErr_SetString(PyExc_ZeroDivisionError, "division by zero");
         return NULL;
     }
-    _float_div_mod(vx, wx, &floordiv, &mod);
+    double floordiv = _float_floor_div(vx, wx);
     return PyFloat_FromDouble(floordiv);
 }
 

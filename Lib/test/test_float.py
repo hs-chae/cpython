@@ -58,6 +58,28 @@ class FloatLike:
 
 
 class GeneralFloatCases(unittest.TestCase):
+    def test_divmod_division_first_paths(self):
+        from fractions import Fraction
+
+        tiny = math.ulp(0.0)
+        pairs = [(7.0, 2.0), (9.0, 3.5), (1.0, 0.1),
+                 (tiny, 3.0), (tiny, 1e300)]
+        for exponent in (0, 49, 50, 51, 52, 53, 54, 55):
+            boundary = float(2**exponent)
+            for value in (math.nextafter(boundary, 0.0), boundary,
+                          math.nextafter(boundary, math.inf)):
+                pairs.append((value, 1.0))
+        for x, y in pairs:
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    a, b = sx*x, sy*y
+                    with self.subTest(a=a, b=b):
+                        q, r = divmod(Fraction(a), Fraction(b))
+                        self.assertEqual(a // b, float(q))
+                        self.assertEqual(divmod(a, b), (float(q), float(r)))
+                        self.assertEqual(divmod(a, b)[1], a % b)
+        self.assertEqual(1.0 // 0.1, 9.0)
+
     def test_divmod_zero_quotient_short_path(self):
         from fractions import Fraction
 
