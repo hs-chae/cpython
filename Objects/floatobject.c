@@ -709,7 +709,8 @@ _float_has_fast_fma(void)
 FLOAT_FMA_TARGET Py_ALWAYS_INLINE static inline double
 _float_divmod_trunc(double d)
 {
-#if defined(DOUBLE_IS_LITTLE_ENDIAN_IEEE754) || defined(DOUBLE_IS_BIG_ENDIAN_IEEE754)
+#if (defined(DOUBLE_IS_LITTLE_ENDIAN_IEEE754) && PY_LITTLE_ENDIAN) || \
+    (defined(DOUBLE_IS_BIG_ENDIAN_IEEE754) && PY_BIG_ENDIAN)
     if (fabs(d) < 1.0) {
         return copysign(0.0, d);
     }
