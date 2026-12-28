@@ -58,6 +58,53 @@ class FloatLike:
 
 
 class GeneralFloatCases(unittest.TestCase):
+    def test_divmod_computed_quotient_guard_boundary(self):
+        from fractions import Fraction
+
+        # The sign-adjusted approximation can lie just below the guard.
+        for sign in (-1, 1):
+            a = sign * -float(7 * 2**50 - 3)
+            b = sign * 3.5
+            with self.subTest(a=a, b=b):
+                q, r = divmod(Fraction(a), Fraction(b))
+                self.assertEqual(q, -2**51)
+                self.assertEqual(divmod(a, b), (float(q), float(r)))
+                self.assertEqual(a // b, float(q))
+
+    def test_divmod_quotient_compensation_boundaries(self):
+        from fractions import Fraction
+
+        for exponent in (50, 51, 52, 53, 55):
+            boundary = float(2**exponent)
+            for numerator in (math.nextafter(boundary, -math.inf),
+                              boundary, math.nextafter(boundary, math.inf)):
+                for denominator in (0.75, 1.5, 2.5, 3.0,
+                                    math.nextafter(1.0, 0.0),
+                                    math.nextafter(1.0, math.inf)):
+                    for sign_a in (-1, 1):
+                        for sign_b in (-1, 1):
+                            a, b = sign_a * numerator, sign_b * denominator
+                            with self.subTest(a=a, b=b):
+                                q, r = divmod(Fraction(a), Fraction(b))
+                                self.assertEqual(divmod(a, b), (float(q), float(r)))
+                                self.assertEqual(a // b, float(q))
+                                self.assertEqual(a % b, float(r))
+
+    def test_divmod_large_exact_quotient(self):
+        from fractions import Fraction
+
+        for a in (float(2**51), float(2**53), float(2**60 + 256)):
+            for b in (0.5, 2.0, 8.0):
+                for sign_a in (-1, 1):
+                    for sign_b in (-1, 1):
+                        x, y = sign_a * a, sign_b * b
+                        with self.subTest(x=x, y=y):
+                            q, r = divmod(Fraction(x), Fraction(y))
+                            self.assertEqual(divmod(x, y), (float(q), float(r)))
+                            self.assertEqual(math.copysign(1.0, divmod(x, y)[1]),
+                                             math.copysign(1.0, y))
+                            self.assertEqual(x // y, float(q))
+
     def test_divmod_representable_large_quotient(self):
         from fractions import Fraction
         for sign_a in (1, -1):

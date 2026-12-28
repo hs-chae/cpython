@@ -617,7 +617,17 @@ float_rem(PyObject *v, PyObject *w)
     return PyFloat_FromDouble(mod);
 }
 
-static void
+/* Keep the uncommon residual calculation out of the ordinary division path. */
+Py_NO_INLINE static double
+_float_div_mod_large(double vx, double wx, double div, double mod)
+{
+    if (isfinite(div)) {
+        div += (fma(-div, wx, vx) - mod) / wx;
+    }
+    return div;
+}
+/* Below 2**51 the sign-adjusted quotient snaps to the exact integer. */
+Py_ALWAYS_INLINE static inline void
 _float_div_mod(double vx, double wx, double *floordiv, double *mod)
 {
     double div;
@@ -643,9 +653,8 @@ _float_div_mod(double vx, double wx, double *floordiv, double *mod)
            it has the same sign as the denominator. */
         *mod = copysign(0.0, wx);
     }
-    /* Recover subtraction rounding after normalizing the remainder sign. */
-    if (isfinite(div) && fabs(div) >= 0x1p50) {
-        div += (fma(-div, wx, vx) - *mod) / wx;
+    if (fabs(div) >= 0x1p51 && *mod != 0.0) {
+        div = _float_div_mod_large(vx, wx, div, *mod);
     }
     /* snap quotient to nearest integral value */
     if (div) {
